@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel Firmy</title>
+  <script>
+    (function () {
+      const allowedThemes = ["dark", "nord", "emerald", "light"];
+      const savedTheme = localStorage.getItem("company_panel_theme");
+      const theme = allowedThemes.includes(savedTheme) ? savedTheme : "dark";
+      document.documentElement.setAttribute("data-theme", theme);
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">Firma<span>Panel</span></div>
+      <nav class="nav">
+        <a href="{{ url_for('main.index', tab='dashboard') }}" class="{% if active_tab == 'dashboard' %}active{% endif %}">Pulpit</a>
+        <a href="{{ url_for('main.index', tab='tasks') }}" class="{% if active_tab == 'tasks' %}active{% endif %}">Zadania</a>
+        <a href="{{ url_for('main.index', tab='employees') }}" class="{% if active_tab == 'employees' %}active{% endif %}">Pracownicy</a>
+        <a href="{{ url_for('main.index', tab='admin') }}" class="{% if active_tab == 'admin' %}active{% endif %}">Admin</a>
+      </nav>
+
+      <div class="category-shortcuts">
+        <div class="category-shortcuts-title">Kategorie zadań</div>
+        <a
+          class="category-shortcut {% if active_tab == 'tasks' and selected_category == 'Wszystkie' %}active{% endif %}"
+          href="{{ url_for('main.index', tab='tasks') }}"
+        >
+          <span>Wszystkie</span>
+          <span class="category-count">{{ counts["Wszystkie"] }}</span>
+        </a>
+        {% for cat in category_order %}
+        <a
+          class="category-shortcut {% if active_tab == 'tasks' and selected_category == cat %}active{% endif %}"
+          href="{{ url_for('main.index', tab='tasks', category=cat) }}"
+        >
+          <span>{{ cat }}</span>
+          <span class="category-count">{{ category_counts[cat] }}</span>
+        </a>
+        {% endfor %}
+      </div>
+
+      <div class="theme-switcher">
+        <label class="theme-switcher-label" for="theme-select">Motyw kolorystyczny</label>
+        <select id="theme-select" aria-label="Motyw kolorystyczny">
+          <option value="dark">Grafitowy (ciemny)</option>
+          <option value="nord">Nord (granatowy)</option>
+          <option value="emerald">Szmaragdowy</option>
+          <option value="light">Jasny biurowy</option>
+        </select>
+      </div>
+    </aside>
+
+    <main class="content">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          <div class="flash-list">
+            {% for category, message in messages %}
+              <div class="flash flash-{{ category }}">{{ message }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+      {% endwith %}
+
+      {% if active_tab == 'dashboard' %}
+        <div class="page-header">
+          <h1>Pulpit</h1>
+        </div>
+        <div class="stats">
+          <div class="stat-card">
+            <div class="stat-label">Wszystkie zadania</div>
+            <div class="stat-value">{{ counts["Wszystkie"] }}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Nowe</div>
+            <div class="stat-value">{{ counts["Nowe"] }}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">W toku</div>
+            <div class="stat-value">{{ counts["W toku"] }}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Gotowe</div>
+            <div class="stat-value">{{ counts["Gotowe"] }}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Po terminie</div>
+            <div class="stat-value">{{ counts["Po terminie"] }}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Pracownicy</div>
+            <div class="stat-value">{{ counts["Pracownicy"] }}</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Szybkie skróty</h2>
+          <div class="actions">
+            <a class="btn-link" href="{{ url_for('main.index', tab='tasks') }}">Przejdź do zadań</a>
+            <a class="btn-link secondary" href="{{ url_for('main.index', tab='employees') }}">Zarządzaj zespołem</a>
+            <a class="btn-link secondary" href="{{ url_for('main.index', tab='admin') }}">Panel admina</a>
+          </div>
+        </div>
+
+      {% elif active_tab == 'tasks' %}
+        <div class="page-header">
+          <h1>Zadania</h1>
+          <div class="actions">
+            <a
+              class="btn-link secondary"
+              href="{{ url_for('main.index', tab='tasks', overdue=1) }}"
+            >
+              Tylko po terminie ({{ counts["Po terminie"] }})
+            </a>
+            <a
+              class="btn-link secondary"
+              href="{{ url_for('main.export_tasks', status=selected_status, owner=selected_owner, priority=selected_priority, category=selected_category, q=search_query, sort=sort_by, overdue=1 if only_overdue else None) }}"
+            >
+              Eksportuj CSV
+            </a>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Dodaj nowe zadanie</h2>
+          <form class="row-form" action="{{ url_for('main.add_task') }}" method="POST">
+            <input type="text" name="title" placeholder="Nowe zadanie / zlecenie..." required />
+            <select name="category">
+              {% for cat in category_order %}
+              <option value="{{ cat }}" {% if cat == 'Ogólne' %}selected{% endif %}>Kategoria: {{ cat }}</option>
+              {% endfor %}
+            </select>
+            <select name="owner">
+              {% for emp in employees %}
+              <option value="{{ emp.name }}">{{ emp.name }} ({{ emp.role }})</option>
+              {% endfor %}
+              <option value="Nieprzypisane">Nieprzypisane</option>
+            </select>
+            <select name="priority">
+              {% for pr in priority_order %}
+              <option value="{{ pr }}" {% if pr == 'Średni' %}selected{% endif %}>Priorytet: {{ pr }}</option>
+              {% endfor %}
+            </select>
+            <input type="date" name="deadline" title="Termin realizacji" />
+            <button type="submit">Dodaj zadanie</button>
+          </form>
+        </div>
+
+        {% if edit_task %}
+        <div class="card">
+          <h2>Edytuj zadanie #{{ edit_task.id }}</h2>
+          <div class="edit-box">
+            <form class="row-form" action="{{ url_for('main.edit_task', task_id=edit_task.id) }}" method="POST">
+              <input type="text" name="title" value="{{ edit_task.title }}" required />
+              <select name="category">
+                {% for cat in category_order %}
+                <option value="{{ cat }}" {% if edit_task.category == cat %}selected{% endif %}>{{ cat }}</option>
+                {% endfor %}
+              </select>
+              <select name="owner">
+                {% for emp in employees %}
+                <option value="{{ emp.name }}" {% if edit_task.owner == emp.name %}selected{% endif %}>
+                  {{ emp.name }} ({{ emp.role }})
+                </option>
+                {% endfor %}
+                <option value="Nieprzypisane" {% if edit_task.owner == 'Nieprzypisane' %}selected{% endif %}>
+                  Nieprzypisane
+                </option>
+              </select>
+              <select name="status">
+                {% for st in status_order %}
+                <option value="{{ st }}" {% if edit_task.status == st %}selected{% endif %}>{{ st }}</option>
+                {% endfor %}
+              </select>
+              <select name="priority">
+                {% for pr in priority_order %}
+                <option value="{{ pr }}" {% if edit_task.priority == pr %}selected{% endif %}>{{ pr }}</option>
+                {% endfor %}
+              </select>
+              <input type="date" name="deadline" value="{{ edit_task.deadline or '' }}" />
+              <button type="submit">Zapisz zmiany</button>
+              <a class="btn-link secondary" href="{{ url_for('main.index', tab='tasks') }}">Anuluj</a>
+            </form>
+          </div>
+        </div>
+        {% endif %}
+
+        <div class="card">
+          <h2>Lista zadań</h2>
+          <form class="filter-form" action="{{ url_for('main.index') }}" method="GET">
+            <input type="hidden" name="tab" value="tasks" />
+            <input type="text" name="q" value="{{ search_query }}" placeholder="Szukaj po treści, kategorii lub osobie..." />
+
+            <select name="category">
+              <option value="Wszystkie" {% if selected_category == "Wszystkie" %}selected{% endif %}>Kategoria: Wszystkie</option>
+              {% for cat in category_order %}
+              <option value="{{ cat }}" {% if selected_category == cat %}selected{% endif %}>Kategoria: {{ cat }}</option>
+              {% endfor %}
+            </select>
+
+            <select name="status">
+              <option value="Wszystkie" {% if selected_status == "Wszystkie" %}selected{% endif %}>Status: Wszystkie</option>
+              {% for st in status_order %}
+              <option value="{{ st }}" {% if selected_status == st %}selected{% endif %}>Status: {{ st }}</option>
+              {% endfor %}
+            </select>
+
+            <select name="priority">
+              <option value="Wszystkie" {% if selected_priority == "Wszystkie" %}selected{% endif %}>Priorytet: Wszystkie</option>
+              {% for pr in priority_order %}
+              <option value="{{ pr }}" {% if selected_priority == pr %}selected{% endif %}>Priorytet: {{ pr }}</option>
+              {% endfor %}
+            </select>
+
+            <select name="owner">
+              <option value="Wszyscy" {% if selected_owner == "Wszyscy" %}selected{% endif %}>Osoba: Wszyscy</option>
+              {% for emp in employees %}
+              <option value="{{ emp.name }}" {% if selected_owner == emp.name %}selected{% endif %}>Osoba: {{ emp.name }}</option>
+              {% endfor %}
+              <option value="Nieprzypisane" {% if selected_owner == "Nieprzypisane" %}selected{% endif %}>Osoba: Nieprzypisane</option>
+            </select>
+
+            <select name="sort">
+              <option value="id" {% if sort_by == "id" %}selected{% endif %}>Sortuj: Domyślnie</option>
+              <option value="deadline" {% if sort_by == "deadline" %}selected{% endif %}>Sortuj: Najbliższy termin</option>
+              <option value="priority" {% if sort_by == "priority" %}selected{% endif %}>Sortuj: Priorytet</option>
+            </select>
+
+            <label class="checkbox-inline">
+              <input type="checkbox" name="overdue" value="1" {% if only_overdue %}checked{% endif %} />
+              <span>Tylko po terminie</span>
+            </label>
+
+            <button type="submit">Filtruj</button>
+            <a class="btn-link secondary" href="{{ url_for('main.index', tab='tasks') }}">Reset</a>
+          </form>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+              <tr>
+                <th>Zadanie</th>
+                <th>Kategoria</th>
+                <th>Osoba</th>
+                <th>Termin</th>
+                <th>Priorytet</th>
+                <th>Status</th>
+                <th>Akcje</th>
+              </tr>
+              </thead>
+              <tbody>
+              {% for task in tasks %}
+              <tr>
+                <td>{{ task.title }}</td>
+                <td><span class="badge cat-badge">{{ task.category }}</span></td>
+                <td>{{ task.owner }}</td>
+                <td>
+                  {% if task.deadline %}
+                    {% if task.deadline_state == 'overdue' %}
+                      <span class="deadline-overdue">{{ task.deadline }} ({{ task.deadline_label }})</span>
+                    {% elif task.deadline_state == 'today' %}
+                      <span class="deadline-today">{{ task.deadline }} ({{ task.deadline_label }})</span>
+                    {% else %}
+                      {{ task.deadline }} {% if task.deadline_label %}<span class="deadline-muted">({{ task.deadline_label }})</span>{% endif %}
+                    {% endif %}
+                  {% else %}
+                    <span class="deadline-muted">brak</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if task.priority == 'Wysoki' %}
+                    <span class="badge prio-wysoki">Wysoki</span>
+                  {% elif task.priority == 'Niski' %}
+                    <span class="badge prio-niski">Niski</span>
+                  {% else %}
+                    <span class="badge prio-sredni">Średni</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if task.status == 'Nowe' %}
+                    <span class="badge badge-nowe">Nowe</span>
+                  {% elif task.status == 'W toku' %}
+                    <span class="badge badge-w-toku">W toku</span>
+                  {% else %}
+                    <span class="badge badge-gotowe">{{ task.status }}</span>
+                  {% endif %}
+                </td>
+                <td class="actions">
+                  <a class="btn-link secondary small" href="{{ url_for('main.index', tab='tasks', edit_id=task.id) }}">Edytuj</a>
+                  <form class="inline-form" action="{{ url_for('main.toggle_task', task_id=task.id) }}" method="POST">
+                    <button class="small" type="submit">Zmień status</button>
+                  </form>
+                  <form class="inline-form" action="{{ url_for('main.delete_task', task_id=task.id) }}" method="POST">
+                    <button class="delete small" type="submit">Usuń</button>
+                  </form>
+                </td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="7">Brak zadań spełniających filtry.</td>
+              </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      {% elif active_tab == 'employees' %}
+        <div class="page-header">
+          <h1>Pracownicy</h1>
+        </div>
+        <div class="card">
+          <h2>Dodaj pracownika</h2>
+          <form class="row-form" action="{{ url_for('main.add_employee') }}" method="POST">
+            <input type="text" name="name" placeholder="Imię pracownika..." required />
+            <input type="text" name="role" placeholder="Stanowisko / dział" />
+            <button type="submit">Dodaj pracownika</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Lista zespołu</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+              <tr>
+                <th>Imię</th>
+                <th>Stanowisko</th>
+                <th>Otwarte zadania</th>
+                <th>Akcje</th>
+              </tr>
+              </thead>
+              <tbody>
+              {% for row in workload %}
+              <tr>
+                <td>
+                  <a href="{{ url_for('main.index', tab='tasks', owner=row.name) }}" style="color: var(--accent-soft); text-decoration: none;">
+                    {{ row.name }}
+                  </a>
+                </td>
+                <td>{{ row.role }}</td>
+                <td>{{ row.open }}</td>
+                <td class="actions">
+                  <form class="inline-form" action="{{ url_for('main.delete_employee', employee_id=row.id) }}" method="POST">
+                    <button class="delete small" type="submit">Usuń</button>
+                  </form>
+                </td>
+              </tr>
+              {% else %}
+              <tr>
+                <td colspan="4">Brak dodanych pracowników.</td>
+              </tr>
+              {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      {% elif active_tab == 'admin' %}
+        {% if not is_admin %}
+          <div class="page-header">
+            <h1>Logowanie do panelu admina</h1>
+          </div>
+          <div class="card">
+            <h2>Podaj hasło administratora</h2>
+            <form class="row-form" action="{{ url_for('main.admin_login') }}" method="POST">
+              <input type="password" name="password" placeholder="Hasło admina..." required />
+              <button type="submit">Zaloguj</button>
+            </form>
+          </div>
+        {% else %}
+          <div class="page-header">
+            <h1>Panel admina</h1>
+            <div class="actions">
+              <a class="btn-link secondary" href="{{ url_for('main.download_backup') }}">Pobierz backup JSON</a>
+              <form class="inline-form" action="{{ url_for('main.admin_logout') }}" method="POST">
+                <button class="secondary" type="submit">Wyloguj</button>
+              </form>
+            </div>
+          </div>
+
+          <div class="stats">
+            <div class="stat-card">
+              <div class="stat-label">Baza danych ({{ db_name }})</div>
+              <div class="stat-value">{{ "OK" if db_exists else "Brak" }}</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Gotowe zadania do czyszczenia</div>
+              <div class="stat-value">{{ counts["Gotowe"] }}</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Zadania po terminie</div>
+              <div class="stat-value">{{ counts["Po terminie"] }}</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Obciążenie zespołu</h2>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                <tr>
+                  <th>Pracownik</th>
+                  <th>Stanowisko</th>
+                  <th>Łącznie</th>
+                  <th>Otwarte</th>
+                  <th>W toku</th>
+                  <th>Gotowe</th>
+                </tr>
+                </thead>
+                <tbody>
+                {% for row in workload %}
+                <tr>
+                  <td>{{ row.name }}</td>
+                  <td>{{ row.role }}</td>
+                  <td>{{ row.total }}</td>
+                  <td>{{ row.open }}</td>
+                  <td>{{ row.in_progress }}</td>
+                  <td>{{ row.done }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                  <td colspan="6">Brak pracowników do wyświetlenia.</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Akcje porządkowe</h2>
+            {% if completed_tasks %}
+              <p class="cleanup-summary">
+                Liczba ukończonych zadań do usunięcia:
+                <strong>{{ completed_tasks|length }}</strong>
+              </p>
+              <div class="table-wrap cleanup-preview">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Zadanie</th>
+                      <th>Kategoria</th>
+                      <th>Osoba</th>
+                      <th>Termin</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for task in completed_tasks %}
+                    <tr>
+                      <td>{{ task.title }}</td>
+                      <td>{{ task.category }}</td>
+                      <td>{{ task.owner }}</td>
+                      <td>{{ task.deadline or 'brak' }}</td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </div>
+              <form
+                class="inline-form"
+                action="{{ url_for('main.clear_completed_tasks') }}"
+                method="POST"
+                onsubmit="return confirm('Czy na pewno usunąć ukończone zadania? Liczba zadań: {{ completed_tasks|length }}.');"
+              >
+                <button class="delete" type="submit">
+                  Wyczyść ukończone zadania ({{ completed_tasks|length }})
+                </button>
+              </form>
+            {% else %}
+              <p class="cleanup-empty" role="status">
+                Brak ukończonych zadań do wyczyszczenia.
+              </p>
+            {% endif %}
+          </div>
+        {% endif %}
+      {% endif %}
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      const select = document.getElementById("theme-select");
+      if (!select) return;
+      const currentTheme = document.documentElement.getAttribute("data-theme") || "dark";
+      select.value = currentTheme;
+      select.addEventListener("change", function () {
+        const chosen = select.value;
+        document.documentElement.setAttribute("data-theme", chosen);
+        localStorage.setItem("company_panel_theme", chosen);
+      });
+    })();
+  </script>
+</body>
+</html>

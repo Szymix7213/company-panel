@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>500 — Błąd serwera</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <div class="layout">
+    <main class="content">
+      <div class="card">
+        <h1>500 — Wewnętrzny błąd serwera</h1>
+        <p style="color: #8b949e; margin: 12px 0 20px;">
+          Coś poszło nie tak po stronie aplikacji. Spróbuj odświeżyć stronę lub wrócić na pulpit.
+        </p>
+        <a class="btn-link" href="{{ url_for('main.index') }}">Wróć na pulpit</a>
+      </div>
+    </main>
+  </div>
+</body>
+</html>
